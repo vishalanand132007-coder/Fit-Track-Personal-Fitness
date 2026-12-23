@@ -1,8 +1,16 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 from datetime import datetime
+import csv
+import json
+import pandas as pd
 
 
-# Lambda functions
+# File names
+JSON_FILE = "fitness.json"
+CSV_FILE = "fitness.csv"
+
+
+# Lambda function
 calculate_average = lambda total, count: total / count
 
 
@@ -16,9 +24,10 @@ class Fitness:
     steps: int
     calories_burned: float
     sleep_hours: float
+    status: str
 
 
-# Function to accept valid positive numbers
+# Function to accept valid numbers
 def get_number(message, number_type=float):
 
     while True:
@@ -48,26 +57,77 @@ def get_date():
             print("Invalid date format!")
 
 
-# Function to accept text
-def get_text(message):
+# Function to calculate fitness status
+def get_status(steps):
 
-    while True:
-        value = input(message).strip()
+    if steps >= 10000:
+        return "Good Fitness"
 
-        if value:
-            return value
+    elif steps >= 5000:
+        return "Moderate Fitness"
 
-        print("This field cannot be empty.")
+    else:
+        return "Increase Physical Activity"
 
 
-# Function to collect fitness details
-def get_fitness_details():
+# Function to save fitness records in JSON
+def save_json(records):
+
+    try:
+        fitness_data = [asdict(fitness) for fitness in records]
+
+        with open(JSON_FILE, "w") as file:
+            json.dump(fitness_data, file, indent=4)
+
+        print("Fitness records saved in JSON successfully!")
+
+    except OSError as error:
+        print("Error saving JSON file:", error)
+
+
+# Function to load fitness records from JSON
+def load_json():
+
+    try:
+        with open(JSON_FILE, "r") as file:
+            fitness_data = json.load(file)
+
+        records = []
+
+        for record in fitness_data:
+            fitness = Fitness(**record)
+            records.append(fitness)
+
+        print("Fitness records loaded successfully!")
+
+        return records
+
+    except FileNotFoundError:
+        print("No existing JSON file found. Starting new records.")
+        return []
+
+    except (json.JSONDecodeError, TypeError, KeyError) as error:
+        print("Error reading JSON file:", error)
+        return []
+
+
+# Function to add fitness record
+def add_fitness(records):
+
+    print("\n--- ADD FITNESS DETAILS ---")
 
     date = get_date()
 
-    daily_activity = get_text("Enter Daily Activity: ")
+    # Check duplicate date
+    for fitness in records:
 
-    workout_name = get_text("Enter Workout Name: ")
+        if fitness.date == date:
+            print("Fitness record already exists for this date!")
+            return
+
+    daily_activity = input("Enter Daily Activity: ").strip()
+
+    workout_name = input("Enter Workout Name: ").strip()
 
     workout_duration = get_number(
         "Enter Workout Duration (minutes): "
@@ -85,32 +145,22 @@ def get_fitness_details():
         "Enter Sleep Hours: "
     )
 
-    return Fitness(
+    status = get_status(steps)
+
+    fitness = Fitness(
         date,
         daily_activity,
         workout_name,
         workout_duration,
         steps,
         calories_burned,
-        sleep_hours
+        sleep_hours,
+        status
     )
 
-
-# Function to add fitness record
-def add_fitness(records):
-
-    print("\n--- ADD FITNESS DETAILS ---")
-
-    fitness = get_fitness_details()
-
-    # Check duplicate date
-    for record in records:
-
-        if record.date == fitness.date:
-            print("Fitness record already exists for this date!")
-            return
-
     records.append(fitness)
+
+    save_json(records)
 
     print("\nFitness record added successfully!")
 
@@ -121,10 +171,11 @@ def display_fitness(fitness):
     print("\nDate:", fitness.date)
     print("Daily Activity:", fitness.daily_activity)
     print("Workout Name:", fitness.workout_name)
-    print("Workout Duration:", fitness.workout_duration, "minutes")
+    print("Workout Duration:", fitness.workout_duration)
     print("Total Steps:", fitness.steps)
     print("Calories Burned:", fitness.calories_burned)
     print("Sleep Hours:", fitness.sleep_hours)
+    print("Fitness Status:", fitness.status)
 
     print("-" * 50)
 
@@ -145,12 +196,11 @@ def view_fitness(records):
 # Function to search fitness record
 def search_fitness(records):
 
-    date = input("\nEnter Date to Search (DD-MM-YYYY): ").strip()
+    date = input("\nEnter Date to Search: ").strip()
 
     for fitness in records:
 
         if fitness.date == date:
-
             print("\nFitness Record Found!")
             display_fitness(fitness)
             return
@@ -161,7 +211,7 @@ def search_fitness(records):
 # Function to update fitness record
 def update_fitness(records):
 
-    date = input("\nEnter Date to Update (DD-MM-YYYY): ").strip()
+    date = input("\nEnter Date to Update: ").strip()
 
     for fitness in records:
 
@@ -170,22 +220,40 @@ def update_fitness(records):
             print("\nFitness Record Found!")
             print("Enter Updated Details:")
 
-            new_fitness = get_fitness_details()
+            new_date = get_date()
 
-            # Check whether the new date already exists
+            # Check duplicate date
             for record in records:
 
-                if record != fitness and record.date == new_fitness.date:
+                if record != fitness and record.date == new_date:
                     print("Another record already exists for this date!")
                     return
 
-            fitness.date = new_fitness.date
-            fitness.daily_activity = new_fitness.daily_activity
-            fitness.workout_name = new_fitness.workout_name
-            fitness.workout_duration = new_fitness.workout_duration
-            fitness.steps = new_fitness.steps
-            fitness.calories_burned = new_fitness.calories_burned
-            fitness.sleep_hours = new_fitness.sleep_hours
+            fitness.daily_activity = input("Enter Daily Activity: ").strip()
+
+            fitness.workout_name = input("Enter Workout Name: ").strip()
+
+            fitness.workout_duration = get_number(
+                "Enter Workout Duration (minutes): "
+            )
+
+            fitness.steps = get_number(
+                "Enter Total Steps: ", int
+            )
+
+            fitness.calories_burned = get_number(
+                "Enter Calories Burned: "
+            )
+
+            fitness.sleep_hours = get_number(
+                "Enter Sleep Hours: "
+            )
+
+            fitness.date = new_date
+
+            fitness.status = get_status(fitness.steps)
+
+            save_json(records)
 
             print("\nFitness record updated successfully!")
             return
@@ -196,13 +264,15 @@ def update_fitness(records):
 # Function to delete fitness record
 def delete_fitness(records):
 
-    date = input("\nEnter Date to Delete (DD-MM-YYYY): ").strip()
+    date = input("\nEnter Date to Delete: ").strip()
 
     for fitness in records:
 
         if fitness.date == date:
 
             records.remove(fitness)
+
+            save_json(records)
 
             print("Fitness record deleted successfully!")
             return
@@ -221,73 +291,166 @@ def weekly_summary(records):
 
     total_steps = sum(fitness.steps for fitness in records)
 
-    total_calories = sum(fitness.calories_burned for fitness in records)
+    total_calories = sum(
+        fitness.calories_burned for fitness in records
+    )
 
-    total_workout_duration = sum(
+    total_workout = sum(
         fitness.workout_duration for fitness in records
     )
 
-    total_sleep_hours = sum(
+    total_sleep = sum(
         fitness.sleep_hours for fitness in records
     )
 
-    # Calculate averages using lambda
     average_steps = calculate_average(total_steps, total_days)
 
     average_calories = calculate_average(total_calories, total_days)
 
-    average_sleep = calculate_average(total_sleep_hours, total_days)
+    average_sleep = calculate_average(total_sleep, total_days)
 
-    # Find highest steps
-    highest_steps = max(
+    highest_fitness = max(
         records,
         key=lambda fitness: fitness.steps
     )
 
-    print("\n========== WEEKLY FITNESS SUMMARY ==========")
+    print("\n--- WEEKLY FITNESS SUMMARY ---")
 
     print("Total Tracking Days:", total_days)
     print("Total Steps:", total_steps)
     print("Total Calories Burned:", total_calories)
-    print("Total Workout Duration:", total_workout_duration, "minutes")
-    print("Total Sleep Hours:", total_sleep_hours)
+    print("Total Workout Duration:", total_workout)
+    print("Total Sleep Hours:", total_sleep)
 
     print("\n--- DAILY AVERAGES ---")
 
     print("Average Steps:", round(average_steps, 2))
     print("Average Calories:", round(average_calories, 2))
-    print("Average Sleep:", round(average_sleep, 2), "hours")
+    print("Average Sleep:", round(average_sleep, 2))
 
     print("\n--- BEST PERFORMANCE ---")
 
-    print("Date:", highest_steps.date)
-    print("Highest Steps:", highest_steps.steps)
+    print("Date:", highest_fitness.date)
+    print("Highest Steps:", highest_fitness.steps)
 
 
-# Function to display days with 10,000 or more steps
+# Function to display good fitness days
 def good_fitness_days(records):
 
     result = [
-        fitness
+        fitness.date
         for fitness in records
-        if fitness.steps >= 10000
+        if fitness.status == "Good Fitness"
     ]
 
-    print("\n--- GOOD FITNESS DAYS (10,000+ STEPS) ---")
+    print("\n--- GOOD FITNESS DAYS ---")
 
     if result:
 
-        for fitness in result:
-            print(fitness.date, "-", fitness.steps, "steps")
+        for date in result:
+            print(date)
 
     else:
-        print("No days reached 10,000 steps.")
+        print("No good fitness days found.")
+
+
+# Function to export fitness records to CSV
+def export_csv(records):
+
+    if not records:
+        print("No fitness records available to export.")
+        return
+
+    try:
+        with open(CSV_FILE, "w", newline="") as file:
+
+            fieldnames = [
+                "Date",
+                "Daily_Activity",
+                "Workout_Name",
+                "Workout_Duration",
+                "Steps",
+                "Calories_Burned",
+                "Sleep_Hours",
+                "Status"
+            ]
+
+            writer = csv.DictWriter(file, fieldnames=fieldnames)
+
+            writer.writeheader()
+
+            for fitness in records:
+
+                record = {
+                    "Date": fitness.date,
+                    "Daily_Activity": fitness.daily_activity,
+                    "Workout_Name": fitness.workout_name,
+                    "Workout_Duration": fitness.workout_duration,
+                    "Steps": fitness.steps,
+                    "Calories_Burned": fitness.calories_burned,
+                    "Sleep_Hours": fitness.sleep_hours,
+                    "Status": fitness.status
+                }
+
+                writer.writerow(record)
+
+        print("Fitness dataset exported to CSV successfully!")
+
+    except OSError as error:
+        print("Error exporting CSV file:", error)
+
+
+# Function to read and display CSV using Pandas
+def view_csv_dataset():
+
+    try:
+        df = pd.read_csv(CSV_FILE)
+
+        print("\n--- FITNESS DATASET FROM CSV ---")
+        print(df)
+
+        print("\nDataset Information:")
+        print("Total Records:", len(df))
+        print("Total Columns:", len(df.columns))
+
+        print("\nColumn Names:")
+        print(df.columns.tolist())
+
+    except FileNotFoundError:
+        print("CSV file not found. Export the dataset first.")
+
+    except (pd.errors.EmptyDataError, pd.errors.ParserError) as error:
+        print("Error reading CSV file:", error)
+
+
+# Function to read and display JSON using Pandas
+def view_json_dataset():
+
+    try:
+        df = pd.read_json(JSON_FILE)
+
+        print("\n--- FITNESS DATASET FROM JSON ---")
+        print(df)
+
+        print("\nDataset Information:")
+        print("Total Records:", len(df))
+        print("Total Columns:", len(df.columns))
+
+        print("\nColumn Names:")
+        print(df.columns.tolist())
+
+    except FileNotFoundError:
+        print("JSON file not found.")
+
+    except (ValueError, TypeError) as error:
+        print("Error reading JSON file:", error)
 
 
 # Main function
 def main():
 
-    records = []
+    # Load previous fitness records
+    records = load_json()
 
     while True:
 
@@ -303,7 +466,10 @@ def main():
         print("5. Delete Fitness Record")
         print("6. Display Weekly Fitness Summary")
         print("7. Display Good Fitness Days")
-        print("8. Exit")
+        print("8. Export Fitness Dataset to CSV")
+        print("9. View CSV Dataset using Pandas")
+        print("10. View JSON Dataset using Pandas")
+        print("11. Exit")
 
         choice = input("\nEnter your choice: ").strip()
 
@@ -329,11 +495,20 @@ def main():
             good_fitness_days(records)
 
         elif choice == "8":
+            export_csv(records)
+
+        elif choice == "9":
+            view_csv_dataset()
+
+        elif choice == "10":
+            view_json_dataset()
+
+        elif choice == "11":
             print("\nThank you for using Fit-Track!")
             break
 
         else:
-            print("Invalid choice! Please select 1 to 8.")
+            print("Invalid choice! Please select 1 to 11.")
 
 
 # Program execution
